@@ -1,4 +1,5 @@
 ﻿using Flurl;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Net;
 using System.Net.Http;
@@ -16,6 +17,7 @@ namespace QuickBooksSharp
         private readonly string? _accessToken;
         private readonly long? _realmId;
         private IRunPolicy _runPolicy;
+        private ILogger? _logger;
 
         private static HttpClient _httpClient = new HttpClient(new HttpClientHandler
         {
@@ -43,11 +45,12 @@ namespace QuickBooksSharp
             _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         }
 
-        public QuickBooksHttpClient(string? accessToken, long? realmId, IRunPolicy runPolicy)
+        public QuickBooksHttpClient(string? accessToken, long? realmId, IRunPolicy runPolicy, ILogger? logger)
         {
             _accessToken = accessToken;
             _realmId = realmId;
             _runPolicy = runPolicy;
+            _logger = logger;
         }
 
         public async Task<TResponse> GetAsync<TResponse>(Url url)
@@ -80,7 +83,40 @@ namespace QuickBooksSharp
                     if (_accessToken != null)
                         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
 
+                    Guid requestGuid = Guid.NewGuid();
+
+                    if (_logger != null)
+                    {
+                        string requestString = string.Empty;
+                        if (request.Content != null)
+                        {
+                            await request.Content.LoadIntoBufferAsync(); //Ensure content is buffered for logging in case of retries
+                            requestString = await request.Content.ReadAsStringAsync();
+                        }
+                        _logger?.LogDebug(100, "Sending request {requestGuid} to {RequestUrl} with body {RequestBody} and headers {RequestHeaders}",
+                            requestGuid,
+                            request.RequestUri,
+                            requestString,
+                            request.Headers);
+                    }
+
                     var response = await _httpClient.SendAsync(request);
+
+                    if (_logger != null)
+                    {
+                        string responseString = string.Empty;
+                        if (response.Content != null)
+                        {
+                            await response.Content.LoadIntoBufferAsync(); //Ensure content is buffered for logging in case of retries
+                            responseString = await response.Content.ReadAsStringAsync();
+                        }
+                        _logger?.LogDebug(101, "Received response {StatusCode} for request {requestGuid} with body {ResponseBody} and headers {ResponseHeaders}",
+                            response.StatusCode,
+                            requestGuid,
+                            responseString,
+                            response.Headers);
+                    }
+
                     var ex = response.IsSuccessStatusCode ? null : new QuickBooksException(request, response, await response.Content.ReadAsStringAsync());
 
                     if (ex?.IsRateLimit == true)

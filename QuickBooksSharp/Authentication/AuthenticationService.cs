@@ -1,4 +1,5 @@
 ﻿using Flurl;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -10,7 +11,8 @@ namespace QuickBooksSharp
 {
     public class AuthenticationService : IAuthenticationService
     {
-        private readonly QuickBooksHttpClient _client = new QuickBooksHttpClient(null, null, new NoRetryRunPolicy());
+        private readonly QuickBooksHttpClient _client = new QuickBooksHttpClient(null, null, new NoRetryRunPolicy(), null);
+        private readonly ILogger? _logger;
 
         //TODO: retrieve the endpoints URLs dynamically
         //See https://developer.intuit.com/app/developer/qbo/docs/develop/authentication-and-authorization/oauth-openid-discovery-doc
@@ -19,6 +21,12 @@ namespace QuickBooksSharp
         private const string REVOKE_TOKEN_ENDPOINT_URL = "https://developer.api.intuit.com/v2/oauth2/tokens/revoke";
         private const string USER_INFO_ENDPOINT_URL = "https://accounts.platform.intuit.com/v1/openid_connect/userinfo";
         private const string USER_INFO_ENDPOINT_SANDBOX_URL = "https://sandbox-accounts.platform.intuit.com/v1/openid_connect/userinfo";
+
+        public AuthenticationService(ILogger? logger = null)
+        {
+            _logger = logger;   
+            _client = new QuickBooksHttpClient(null, null, new NoRetryRunPolicy(), logger);
+        }
 
         public string GenerateAuthorizationPromptUrl(string clientId, IEnumerable<string> scopes, string redirectUrl, string state)
         {
@@ -33,7 +41,7 @@ namespace QuickBooksSharp
 
         public async Task<UserInfo> GetUserInfo(string accessToken, bool useSandbox)
         {
-            return await new QuickBooksHttpClient(accessToken, null, RunPolicy.DefaultRunPolicy).GetAsync<UserInfo>(useSandbox ? USER_INFO_ENDPOINT_SANDBOX_URL : USER_INFO_ENDPOINT_URL);
+            return await new QuickBooksHttpClient(accessToken, null, RunPolicy.DefaultRunPolicy, _logger).GetAsync<UserInfo>(useSandbox ? USER_INFO_ENDPOINT_SANDBOX_URL : USER_INFO_ENDPOINT_URL);
         }
 
         public async Task<TokenResponse> GetOAuthTokenAsync(string clientId, string clientSecret, string code, string redirectUrl)
