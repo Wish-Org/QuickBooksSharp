@@ -1,4 +1,5 @@
 ﻿using Flurl;
+using Microsoft.Extensions.Logging;
 using QuickBooksSharp.Entities;
 using System;
 using System.Collections.Generic;
@@ -16,9 +17,9 @@ namespace QuickBooksSharp
 
         protected readonly Url _serviceUrl;
 
-        public DataService(string accessToken, long realmId, bool useSandbox, IRunPolicy? runPolicy = null)
+        public DataService(string accessToken, long realmId, bool useSandbox, IRunPolicy? runPolicy = null, ILogger? logger = null)
         {
-            _client = new QuickBooksHttpClient(accessToken, realmId, runPolicy ?? RunPolicy.DefaultRunPolicy);
+            _client = new QuickBooksHttpClient(accessToken, realmId, runPolicy ?? RunPolicy.DefaultRunPolicy, logger);
             _serviceUrl = QuickBooksUrl.Build(useSandbox, realmId);
         }
 
