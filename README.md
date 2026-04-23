@@ -163,6 +163,12 @@ var response = await dataService.BatchAsync(new IntuitBatchRequest
 ```
 
 ## Verifying webhooks
+
+Intuit is migrating webhooks to the [CloudEvents v1.0 format](https://medium.com/intuitdev/upcoming-change-to-webhooks-payload-structure-2a87dab642d0). The legacy format remains supported during the transition window; you can toggle between them in the Intuit Developer dashboard. Signature verification is the same for both formats.
+
+### CloudEvents format (new)
+The request body is a JSON array of `CloudEventNotification` objects. A single request may contain events for multiple QuickBooks companies (distinguished by `IntuitAccountId`).
+
 ```csharp
 [HttpPost]
 [IgnoreAntiforgeryToken]
@@ -174,11 +180,23 @@ public async Task<IActionResult> Webhook()
     string requestBodyJSON = await base.ReadBodyToEndAsync();
     if (!Helper.IsAuthenticWebhook(signature, webhookVerifierToken, requestBodyJSON))
         return BadRequest();
-        //return HTTP error status
 
-    //Process webhook
-    WebhookEvent notification = JsonSerializer.Deserialize<WebhookEvent>(requestBodyJSON, QuickBooksHttpClient.JsonSerializerOptions);
+    var events = JsonSerializer.Deserialize<CloudEventNotification[]>(requestBodyJSON, QuickBooksHttpClient.JsonSerializerOptions);
+    foreach (var evt in events)
+    {
+        // evt.Type is e.g. "qbo.invoice.updated.v1"
+        EntityChangedName? entity = evt.Entity;           // parsed from Type
+        CloudEventOperation? operation = evt.Operation;   // parsed from Type
+        string entityId = evt.IntuitEntityId;
+        string realmId = evt.IntuitAccountId;
+        // ...
+    }
 }
+```
+
+### Legacy format
+```csharp
+WebhookEvent notification = JsonSerializer.Deserialize<WebhookEvent>(requestBodyJSON, QuickBooksHttpClient.JsonSerializerOptions);
 ```
 
 ## Download Invoice PDF
