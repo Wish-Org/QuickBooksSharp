@@ -73,5 +73,95 @@ namespace QuickBooksSharp.Tests
             Assert.IsTrue(notification.EventNotifications[0].DataChangeEvent.Entities[2].Operation == Entities.OperationEnum.merge);
             Assert.IsTrue(notification.EventNotifications[0].DataChangeEvent.Entities[2].LastUpdated == new DateTime(2021, 11, 28, 15, 27, 59, DateTimeKind.Utc));
         }
+
+        private readonly string _validCloudEventsNotification =
+@"[
+    {
+        ""specversion"": ""1.0"",
+        ""id"": ""88cd52aa-33b6-4351-9aa4-47572edbd068"",
+        ""source"": ""intuit.dsnBgbseACLLRZNxo2dfc4evmEJdxde58xeeYcZliOU="",
+        ""type"": ""qbo.customer.created.v1"",
+        ""datacontenttype"": ""application/json"",
+        ""time"": ""2025-09-10T21:31:25.179Z"",
+        ""intuitentityid"": ""1234"",
+        ""intuitaccountid"": ""310687"",
+        ""data"": {}
+    },
+    {
+        ""specversion"": ""1.0"",
+        ""id"": ""a1b2c3d4-0000-1111-2222-333344445555"",
+        ""source"": ""intuit.dsnBgbseACLLRZNxo2dfc4evmEJdxde58xeeYcZliOU="",
+        ""type"": ""qbo.invoice.voided.v1"",
+        ""datacontenttype"": ""application/json"",
+        ""time"": ""2025-09-10T21:32:00.000Z"",
+        ""intuitentityid"": ""99"",
+        ""intuitaccountid"": ""4620816365179422850"",
+        ""data"": {}
+    },
+    {
+        ""specversion"": ""1.0"",
+        ""id"": ""c0ffee00-dead-beef-cafe-000000000001"",
+        ""source"": ""intuit.dsnBgbseACLLRZNxo2dfc4evmEJdxde58xeeYcZliOU="",
+        ""type"": ""qbo.creditmemo.merged.v1"",
+        ""datacontenttype"": ""application/json"",
+        ""time"": ""2025-09-10T21:33:00.000Z"",
+        ""intuitentityid"": ""4"",
+        ""intuitaccountid"": ""4620816365179422850"",
+        ""data"": {}
+    }
+]";
+
+        [TestMethod]
+        public void ShouldDeserializeCloudEventsJson()
+        {
+            CloudEventNotification[] notifications = JsonSerializer.Deserialize<CloudEventNotification[]>(_validCloudEventsNotification, QuickBooksHttpClient.JsonSerializerOptions)!;
+
+            Assert.IsNotNull(notifications);
+            Assert.AreEqual(3, notifications.Length);
+
+            // Customer created
+            var customerEvent = notifications[0];
+            Assert.AreEqual("1.0", customerEvent.SpecVersion);
+            Assert.AreEqual("88cd52aa-33b6-4351-9aa4-47572edbd068", customerEvent.Id);
+            Assert.AreEqual("qbo.customer.created.v1", customerEvent.Type);
+            Assert.AreEqual("application/json", customerEvent.DataContentType);
+            Assert.AreEqual("1234", customerEvent.IntuitEntityId);
+            Assert.AreEqual("310687", customerEvent.IntuitAccountId);
+            Assert.AreEqual(new DateTime(2025, 9, 10, 21, 31, 25, 179, DateTimeKind.Utc), customerEvent.Time);
+            Assert.AreEqual(EntityChangedName.Customer, customerEvent.Entity);
+            Assert.AreEqual(CloudEventOperation.Created, customerEvent.Operation);
+
+            // Invoice voided
+            var invoiceEvent = notifications[1];
+            Assert.AreEqual("qbo.invoice.voided.v1", invoiceEvent.Type);
+            Assert.AreEqual(EntityChangedName.Invoice, invoiceEvent.Entity);
+            Assert.AreEqual(CloudEventOperation.Voided, invoiceEvent.Operation);
+            Assert.AreEqual("99", invoiceEvent.IntuitEntityId);
+
+            // CreditMemo merged (case-insensitive entity match)
+            var creditMemoEvent = notifications[2];
+            Assert.AreEqual("qbo.creditmemo.merged.v1", creditMemoEvent.Type);
+            Assert.AreEqual(EntityChangedName.CreditMemo, creditMemoEvent.Entity);
+            Assert.AreEqual(CloudEventOperation.Merged, creditMemoEvent.Operation);
+        }
+
+        [TestMethod]
+        public void CloudEventWithUnknownEntityReturnsNullEntity()
+        {
+            var json = @"[{
+                ""specversion"":""1.0"",
+                ""id"":""x"",
+                ""source"":""intuit.abc"",
+                ""type"":""qbo.somethingnew.created.v1"",
+                ""time"":""2025-09-10T21:31:25.179Z"",
+                ""intuitentityid"":""1"",
+                ""intuitaccountid"":""2"",
+                ""data"":{}
+            }]";
+            var events = JsonSerializer.Deserialize<CloudEventNotification[]>(json, QuickBooksHttpClient.JsonSerializerOptions)!;
+
+            Assert.IsNull(events[0].Entity);
+            Assert.AreEqual(CloudEventOperation.Created, events[0].Operation);
+        }
     }
 }
